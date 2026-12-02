@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 
-const EMAIL = "rizalmaulanaairlangga456@gmail.com";
+const EMAIL = "rizalmaulanaairlanggad4itb2024@gmail.com";
 
 const FIELD_ORDER = ["name", "email", "message"];
 

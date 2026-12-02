@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 
-const CONTACT_EMAIL = "rizalmaulanaairlangga456@gmail.com";
+const CONTACT_EMAIL = "rizalmaulanaairlanggad4itb2024@gmail.com";
 const FOOTER_REVEAL_OFFSET = 600;
 
 const CONTACTS = [
