@@ -87,6 +87,10 @@
     @apply input resize-y min-h-[100px];
   }
 
+  .popover-panel {
+    @apply absolute z-50 rounded-2xl border border-border-strong bg-surface shadow-modal;
+  }
+
   .label {
     @apply block text-sm font-medium text-text-muted mb-2;
   }

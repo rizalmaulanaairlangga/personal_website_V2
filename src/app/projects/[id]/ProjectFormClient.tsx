@@ -15,6 +15,9 @@ import {
 } from "@/lib/types";
 import { publicUrlFor } from "@/lib/data";
 import { Field } from "@/components/form/Field";
+import { DateInput } from "@/components/form/DateInput";
+import { SelectInput } from "@/components/form/SelectInput";
+import { formatPeriod, parsePeriod } from "@/lib/date-period.mjs";
 import { TagInput } from "@/components/form/TagInput";
 import { CreditsEditor } from "@/components/form/CreditsEditor";
 import { ScreenshotManager } from "@/components/form/ScreenshotManager";
@@ -129,6 +132,17 @@ export function ProjectFormClient({ mode, initialData }: Props) {
     };
   });
 
+  const [periodStart, setPeriodStart] = useState(
+    () => parsePeriod(initialData?.project.timeframe || "")?.start || ""
+  );
+  const [periodEnd, setPeriodEnd] = useState(
+    () => parsePeriod(initialData?.project.timeframe || "")?.end || ""
+  );
+  const [legacyPeriodText, setLegacyPeriodText] = useState(() => {
+    const raw = initialData?.project.timeframe || "";
+    return raw && !parsePeriod(raw) ? raw : "";
+  });
+
   const [slugTouched, setSlugTouched] = useState(mode === "edit");
   const [slugStatus, setSlugStatus] = useState<"idle" | "checking" | "ok" | "error">("idle");
   const [slugMessage, setSlugMessage] = useState("");
@@ -170,7 +184,22 @@ export function ProjectFormClient({ mode, initialData }: Props) {
     setDirty(true);
   };
 
+  const handlePeriodChange = (which: "start" | "end", iso: string) => {
+    const nextStart = which === "start" ? iso : periodStart;
+    const nextEnd = which === "end" ? iso : periodEnd;
+    if (which === "start") setPeriodStart(iso);
+    else setPeriodEnd(iso);
+    setLegacyPeriodText("");
+    update("timeframe", formatPeriod(nextStart, nextEnd));
+  };
+
   const applyProjectMetadata = (metadata: ProjectMetadataImport) => {
+    if (metadata.timeframe) {
+      const parsed = parsePeriod(metadata.timeframe);
+      setPeriodStart(parsed?.start || "");
+      setPeriodEnd(parsed?.end || "");
+      setLegacyPeriodText(parsed ? "" : metadata.timeframe);
+    }
     setSlugTouched(true);
     setForm((current) => ({
       ...current,
@@ -353,7 +382,12 @@ export function ProjectFormClient({ mode, initialData }: Props) {
     if (!form.slug.trim()) {
       setError("Slug is required.");
       return;
-    }    if (form.screenshotLayout === "mobile_only" && !form.screenshots.hero && !form.existingScreenshots.hero) {
+    }
+    if (periodStart && periodEnd && periodEnd < periodStart) {
+      setError("The development period end date must be on or after the start date.");
+      return;
+    }
+    if (form.screenshotLayout === "mobile_only" && !form.screenshots.hero && !form.existingScreenshots.hero) {
       setError("Hero Mobile is required for mobile-only projects.");
       return;
     }
@@ -750,31 +784,56 @@ export function ProjectFormClient({ mode, initialData }: Props) {
                 <Field
                   label="Project date"
                   htmlFor="date"
-                  tooltip="The completion or release date. The portfolio shows only the year in the &quot;Year&quot; tile and sorts the landing page by this value, newest first. Use the format YYYY-MM-DD. Optional — leave empty if the project has no confirmed date."
+                  tooltip="The completion or release date. The portfolio shows only the year in the &quot;Year&quot; tile and sorts the landing page by this value, newest first. Click the field to open the calendar and pick a date. Optional, leave empty if the project has no confirmed date."
                 >
-                  <input
+                  <DateInput
                     id="date"
-                    type="date"
                     value={form.date}
-                    onChange={(e) => update("date", e.target.value)}
-                    className="input"
+                    onChange={(v) => update("date", v)}
+                    placeholder="Select date"
                   />
                 </Field>
 
+                <div className="sm:col-span-2">
                 <Field
                   label="Development period"
-                  htmlFor="timeframe"
-                  tooltip="The human-readable span of the work, shown in the &quot;Timeline&quot; tile. Example: &quot;21 April 2025 - 9 Juni 2026&quot; or &quot;2 weeks&quot;. Optional."
+                  htmlFor="period-start"
+                  tooltip="The start and end dates of the work, shown in the &quot;Timeline&quot; tile as one span, for example &quot;21 April 2025 - 9 June 2026&quot;. Pick the start date, then the end date. Either side can be left empty. Optional."
                 >
-                  <input
-                    id="timeframe"
-                    type="text"
-                    value={form.timeframe}
-                    onChange={(e) => update("timeframe", e.target.value)}
-                    className="input"
-                    placeholder="21 April 2025 - 9 June 2026"
-                  />
+                  <div className="grid gap-2 sm:max-w-xl sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">
+                    <DateInput
+                      id="period-start"
+                      value={periodStart}
+                      onChange={(v) => handlePeriodChange("start", v)}
+                      placeholder="Start date"
+                      label="Development period start"
+                      max={periodEnd || undefined}
+                    />
+                    <span className="hidden text-sm text-text-dim sm:block" aria-hidden="true">
+                      to
+                    </span>
+                    <DateInput
+                      id="period-end"
+                      value={periodEnd}
+                      onChange={(v) => handlePeriodChange("end", v)}
+                      placeholder="End date"
+                      label="Development period end"
+                      align="end"
+                      min={periodStart || undefined}
+                    />
+                  </div>
+                  {legacyPeriodText && (
+                    <p className="text-xs text-text-dim">
+                      Existing timeline is kept as text: &quot;{legacyPeriodText}&quot;. Choosing a date above replaces it with the period you pick.
+                    </p>
+                  )}
+                  {!legacyPeriodText && (periodStart || periodEnd) && (
+                    <p className="text-xs text-text-dim">
+                      Saved on the site as: {formatPeriod(periodStart, periodEnd)}
+                    </p>
+                  )}
                 </Field>
+                </div>
 
                 <Field
                   label="Client / context"
@@ -797,16 +856,17 @@ export function ProjectFormClient({ mode, initialData }: Props) {
                 htmlFor="source"
                 tooltip="Where the project came from. The database accepts only &quot;personal&quot; or &quot;kolaborasi&quot;. Used as a fallback for the &quot;Client&quot; tile when no client is set."
               >
-                <select
+                <SelectInput
                   id="source"
                   value={form.source}
-                  onChange={(e) => update("source", e.target.value)}
-                  className="input"
-                >
-                  <option value="">Select an origin</option>
-                  <option value="personal">personal</option>
-                  <option value="kolaborasi">kolaborasi</option>
-                </select>
+                  onChange={(v) => update("source", v)}
+                  placeholder="Select an origin"
+                  options={[
+                    { value: "", label: "Select an origin" },
+                    { value: "personal", label: "personal" },
+                    { value: "kolaborasi", label: "kolaborasi" },
+                  ]}
+                />
               </Field>
             </section>
 
